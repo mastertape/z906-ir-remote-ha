@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+from infrared_protocols.commands.nec import NECCommand
+
 from homeassistant.components import infrared
 from homeassistant.core import Context, HomeAssistant
-
-from infrared_protocols.commands.nec import NECCommand
 
 from .const import Z906_ADDRESS, Z906_COMMANDS, Z906_MODULATION
 
@@ -15,6 +15,16 @@ def parse_int(value: int | str) -> int:
     if isinstance(value, int):
         return value
     return int(value, 0)
+
+
+def build_z906_command(command_name: str, repeat_count: int = 0) -> NECCommand:
+    """Build a NECCommand for a known Logitech Z906 command."""
+    return NECCommand(
+        address=Z906_ADDRESS,
+        command=Z906_COMMANDS[command_name],
+        modulation=Z906_MODULATION,
+        repeat_count=repeat_count,
+    )
 
 
 async def async_send_nec(
@@ -50,12 +60,9 @@ async def async_send_z906(
     context: Context | None = None,
 ) -> None:
     """Send a known Logitech Z906 command through an infrared emitter entity."""
-    await async_send_nec(
+    await infrared.async_send_command(
         hass,
         emitter_entity_id,
-        Z906_ADDRESS,
-        Z906_COMMANDS[command_name],
-        Z906_MODULATION,
-        repeat_count=repeat_count,
+        build_z906_command(command_name, repeat_count=repeat_count),
         context=context,
     )

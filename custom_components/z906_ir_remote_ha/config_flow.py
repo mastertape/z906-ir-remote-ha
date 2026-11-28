@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, override
 
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.components.infrared import DOMAIN as INFRARED_DOMAIN
+from homeassistant.components.infrared import (
+    DOMAIN as INFRARED_DOMAIN,
+    async_get_emitters,
+)
 from homeassistant.const import CONF_NAME
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+)
 
 from .const import (
     CONF_EMITTER_ENTITY_ID,
@@ -28,46 +39,64 @@ SOURCE_FIELD_PREFIX = "source_"
 UNIQUE_ID = "logitech_z906"
 
 
-def _infrared_entity_id(value: str) -> str:
-    """Validate an infrared entity ID."""
-    entity_id = cv.entity_id(value)
-    if entity_id.split(".", 1)[0] != INFRARED_DOMAIN:
-        raise vol.Invalid("Entity must be an infrared entity")
-    return entity_id
-
-
 def _source_field(command: str) -> str:
     """Return the config-flow field name for a source command."""
     return f"{SOURCE_FIELD_PREFIX}{command}"
 
 
-def _schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
+def _schema(
+    emitter_entity_ids: list[str], defaults: dict[str, Any] | None = None
+) -> vol.Schema:
     """Return the config-flow data schema."""
     defaults = defaults or {}
     sources = defaults.get(CONF_SOURCES, {})
+    default_emitter = defaults.get(CONF_EMITTER_ENTITY_ID)
+    if default_emitter not in emitter_entity_ids:
+        default_emitter = (
+            DEFAULT_EMITTER
+            if DEFAULT_EMITTER in emitter_entity_ids
+            else emitter_entity_ids[0]
+        )
 
     schema: dict[Any, Any] = {
-        vol.Optional(CONF_NAME, default=defaults.get(CONF_NAME, DEFAULT_NAME)): str,
+        vol.Optional(
+            CONF_NAME, default=defaults.get(CONF_NAME, DEFAULT_NAME)
+        ): TextSelector(),
         vol.Required(
             CONF_EMITTER_ENTITY_ID,
-            default=defaults.get(CONF_EMITTER_ENTITY_ID, DEFAULT_EMITTER),
-        ): _infrared_entity_id,
+            default=default_emitter,
+        ): EntitySelector(
+            EntitySelectorConfig(
+                domain=INFRARED_DOMAIN,
+                include_entities=emitter_entity_ids,
+            )
+        ),
         vol.Optional(
             CONF_INITIAL_POWER_STATE,
             default=defaults.get(
                 CONF_INITIAL_POWER_STATE, DEFAULT_INITIAL_POWER_STATE
             ),
-        ): vol.In(("on", "off")),
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=["on", "off"],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        ),
         vol.Optional(
             CONF_INITIAL_MUTE_STATE,
             default=defaults.get(CONF_INITIAL_MUTE_STATE, DEFAULT_INITIAL_MUTE_STATE),
-        ): vol.In(("on", "off")),
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=["on", "off"],
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        ),
     }
 
     for command, label in Z906_SOURCE_COMMANDS.items():
         schema[
             vol.Optional(_source_field(command), default=sources.get(command, label))
-        ] = str
+        ] = TextSelector()
 
     return vol.Schema(schema)
 
@@ -98,14 +127,22 @@ class Z906ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @override
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> config_entries.ConfigFlowResult:
         """Handle manual setup from the UI."""
+        emitter_entity_ids = async_get_emitters(self.hass)
+        if not emitter_entity_ids:
+            return self.async_abort(reason="no_emitters")
+
         if user_input is not None:
             return await self._async_create_or_update_entry(_normalize_input(user_input))
 
-        return self.async_show_form(step_id="user", data_schema=_schema())
+        return self.async_show_form(
+            step_id="user",
+            data_schema=_schema(emitter_entity_ids),
+        )
 
     async def async_step_import(
         self, user_input: dict[str, Any]
@@ -120,4 +157,11 @@ class Z906ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         await self.async_set_unique_id(UNIQUE_ID)
         self._abort_if_unique_id_configured(updates=data)
 
-        return self.async_create_entry(title=data[CONF_NAME], data=data)
+        ent_reg = er.async_get(self.hass)
+        emitter_id = data[CONF_EMITTER_ENTITY_ID]
+        entry = ent_reg.async_get(emitter_id)
+        emitter_name = (
+            entry.name or entry.original_name or emitter_id if entry else emitter_id
+        )
+        title = f"{data[CONF_NAME]} via {emitter_name}"
+        return self.async_create_entry(title=title, data=data)

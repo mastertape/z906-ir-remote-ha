@@ -1,9 +1,10 @@
 {
   "domain": "z906_ir_remote_ha",
   "name": "Logitech Z906 IR Remote",
-  "after_dependencies": ["infrared"],
   "codeowners": ["@mastertape"],
   "config_flow": true,
+  "connectivity": ["infrared"],
+  "dependencies": ["infrared"],
   "documentation": "https://github.com/mastertape/z906-ir-remote-ha",
   "integration_type": "device",
   "iot_class": "assumed_state",

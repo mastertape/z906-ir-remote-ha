@@ -1,12 +1,13 @@
 {
   "config": {
     "abort": {
-      "already_configured": "Logitech Z906 IR Remote is already configured."
+      "already_configured": "Logitech Z906 IR Remote is already configured.",
+      "no_emitters": "No infrared transmitter entities found. Please set up an infrared device first."
     },
     "step": {
       "user": {
         "data": {
-          "emitter_entity_id": "Infrared emitter entity",
+          "emitter_entity_id": "Infrared transmitter",
           "initial_mute_state": "Initial mute state",
           "initial_power_state": "Initial power state",
           "name": "Name",
@@ -17,9 +18,39 @@
           "source_input_4": "Input 4 source name",
           "source_input_5": "Input 5 source name"
         },
+        "data_description": {
+          "emitter_entity_id": "The infrared transmitter entity to use for sending commands."
+        },
         "description": "Set up a Logitech Z906 receiver that sends commands through a Home Assistant infrared emitter entity.",
         "title": "Logitech Z906 IR Remote"
       }
+    }
+  },
+  "entity": {
+    "button": {
+      "effect": {
+        "name": "Effect"
+      },
+      "input_next": {
+        "name": "Next input"
+      },
+      "level": {
+        "name": "Level"
+      },
+      "mute": {
+        "name": "Mute toggle"
+      },
+      "power_toggle": {
+        "name": "Power toggle"
+      },
+      "test": {
+        "name": "Test"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_source": {
+      "message": "Cannot select input source {invalid_source} for media player. Valid sources: {valid_sources}."
     }
   }
 }
