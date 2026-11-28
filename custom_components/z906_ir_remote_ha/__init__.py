@@ -6,8 +6,8 @@ import logging
 
 import voluptuous as vol
 
-from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.components.infrared import DOMAIN as INFRARED_DOMAIN
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_ENTITY_ID, CONF_NAME, Platform
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
@@ -18,10 +18,6 @@ from .const import (
     CONF_INITIAL_MUTE_STATE,
     CONF_INITIAL_POWER_STATE,
     CONF_SOURCES,
-    DEFAULT_EMITTER,
-    DEFAULT_INITIAL_MUTE_STATE,
-    DEFAULT_INITIAL_POWER_STATE,
-    DEFAULT_NAME,
     DOMAIN,
     Z906_COMMANDS,
     Z906_SOURCE_COMMANDS,
@@ -45,7 +41,7 @@ def _infrared_entity_id(value: str) -> str:
 
 SEND_NEC_SCHEMA = vol.Schema(
     {
-        vol.Optional(CONF_ENTITY_ID, default=DEFAULT_EMITTER): _infrared_entity_id,
+        vol.Required(CONF_ENTITY_ID): _infrared_entity_id,
         vol.Required("address"): vol.All(parse_int, vol.Range(min=0, max=0xFFFF)),
         vol.Required("command"): vol.All(parse_int, vol.Range(min=0, max=0xFF)),
         vol.Optional("modulation", default=38000): vol.All(
@@ -59,7 +55,7 @@ SEND_NEC_SCHEMA = vol.Schema(
 
 SEND_Z906_SCHEMA = vol.Schema(
     {
-        vol.Optional(CONF_ENTITY_ID, default=DEFAULT_EMITTER): _infrared_entity_id,
+        vol.Required(CONF_ENTITY_ID): _infrared_entity_id,
         vol.Required("command"): vol.In(list(Z906_COMMANDS)),
         vol.Optional("repeat_count", default=0): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=5)
@@ -69,7 +65,7 @@ SEND_Z906_SCHEMA = vol.Schema(
 
 DOMAIN_CONFIG_SCHEMA = vol.Schema(
     {
-        vol.Optional(CONF_EMITTER_ENTITY_ID): _infrared_entity_id,
+        vol.Required(CONF_EMITTER_ENTITY_ID): _infrared_entity_id,
         vol.Optional(CONF_INITIAL_MUTE_STATE): vol.In(("on", "off")),
         vol.Optional(CONF_INITIAL_POWER_STATE): vol.In(("on", "off")),
         vol.Optional(CONF_NAME): cv.string,

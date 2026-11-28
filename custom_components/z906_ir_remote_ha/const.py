@@ -10,7 +10,6 @@ CONF_INITIAL_POWER_STATE = "initial_power_state"
 CONF_SOURCES = "sources"
 
 DEFAULT_NAME = "Logitech Z906"
-DEFAULT_EMITTER = "infrared.xiao_smart_ir_mate_ir_proxy_transmitter"
 DEFAULT_INITIAL_MUTE_STATE = "off"
 DEFAULT_INITIAL_POWER_STATE = "on"
 
