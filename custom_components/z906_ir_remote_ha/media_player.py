@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from typing import override
+
+from homeassistant.components.infrared import InfraredEmitterConsumerEntity
 from homeassistant.components.media_player import (
     ATTR_INPUT_SOURCE,
     ATTR_MEDIA_VOLUME_MUTED,
@@ -11,13 +14,10 @@ from homeassistant.components.media_player import (
     MediaPlayerState,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
-from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
 from .config import build_config
 from .const import (
@@ -27,42 +27,32 @@ from .const import (
     CONF_SOURCES,
     DEFAULT_INITIAL_MUTE_STATE,
     DEFAULT_INITIAL_POWER_STATE,
-    DEFAULT_NAME,
+    DOMAIN,
     Z906_SOURCE_COMMANDS,
 )
-from .ir import async_send_z906
+from .entity import Z906IrEntity
+from .ir import build_z906_command
 
 PARALLEL_UPDATES = 1
-
-
-async def async_setup_platform(
-    hass: HomeAssistant,
-    config: ConfigType,
-    async_add_entities: AddEntitiesCallback,
-    discovery_info: DiscoveryInfoType | None = None,
-) -> None:
-    """Set up the Logitech Z906 media player from YAML."""
-    if discovery_info is None:
-        return
-
-    async_add_entities([Z906MediaPlayer(discovery_info)])
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the Logitech Z906 media player from a config entry."""
-    async_add_entities([Z906MediaPlayer(build_config(entry.data))])
+    async_add_entities([Z906MediaPlayer(entry)])
 
 
-class Z906MediaPlayer(RestoreEntity, MediaPlayerEntity):
+class Z906MediaPlayer(
+    Z906IrEntity, InfraredEmitterConsumerEntity, RestoreEntity, MediaPlayerEntity
+):
     """IR-only Logitech Z906 receiver media player."""
 
+    _attr_name = None
     _attr_assumed_state = True
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
-    _attr_should_poll = False
     _attr_supported_features = (
         MediaPlayerEntityFeature.NEXT_TRACK
         | MediaPlayerEntityFeature.SELECT_SOURCE
@@ -72,24 +62,18 @@ class Z906MediaPlayer(RestoreEntity, MediaPlayerEntity):
         | MediaPlayerEntityFeature.VOLUME_STEP
     )
 
-    def __init__(self, config: DiscoveryInfoType) -> None:
+    def __init__(self, entry: ConfigEntry) -> None:
         """Initialize the Logitech Z906 media player."""
-        self._attr_name = config.get(CONF_NAME, DEFAULT_NAME)
-        self._attr_unique_id = "logitech_z906_receiver"
+        super().__init__(entry, unique_id_suffix="media_player")
+        config = build_config(entry.data)
+        self._infrared_emitter_entity_id = config[CONF_EMITTER_ENTITY_ID]
         self._attr_state = _state_from_config(
             config.get(CONF_INITIAL_POWER_STATE, DEFAULT_INITIAL_POWER_STATE)
         )
         self._attr_is_volume_muted = _mute_from_config(
             config.get(CONF_INITIAL_MUTE_STATE, DEFAULT_INITIAL_MUTE_STATE)
         )
-        self._attr_device_info = DeviceInfo(
-            identifiers={("z906_ir_remote_ha", "logitech_z906")},
-            manufacturer="Logitech",
-            model="Z906",
-            name="Logitech Z906",
-        )
 
-        self._emitter_entity_id: str = config[CONF_EMITTER_ENTITY_ID]
         source_labels = Z906_SOURCE_COMMANDS | config.get(CONF_SOURCES, {})
         self._source_to_command = {
             label: command for command, label in source_labels.items()
@@ -97,6 +81,7 @@ class Z906MediaPlayer(RestoreEntity, MediaPlayerEntity):
         self._attr_source_list = list(self._source_to_command)
         self._attr_source: str | None = None
 
+    @override
     async def async_added_to_hass(self) -> None:
         """Restore the last optimistic power, mute, and source state."""
         await super().async_added_to_hass()
@@ -117,79 +102,58 @@ class Z906MediaPlayer(RestoreEntity, MediaPlayerEntity):
         if restored_source in (self._attr_source_list or []):
             self._attr_source = restored_source
 
+    @override
     async def async_turn_on(self) -> None:
         """Turn on the receiver using optimistic power-toggle state."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "power_toggle",
-            context=self._context,
-        )
+        await self._send_command(build_z906_command("power_toggle"))
         self._attr_state = MediaPlayerState.ON
         self.async_write_ha_state()
 
+    @override
     async def async_turn_off(self) -> None:
         """Turn off the receiver using optimistic power-toggle state."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "power_toggle",
-            context=self._context,
-        )
+        await self._send_command(build_z906_command("power_toggle"))
         self._attr_state = MediaPlayerState.OFF
         self.async_write_ha_state()
 
+    @override
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute or unmute using optimistic mute-toggle state."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "mute",
-            context=self._context,
-        )
+        await self._send_command(build_z906_command("mute"))
         self._attr_is_volume_muted = mute
         self.async_write_ha_state()
 
+    @override
     async def async_select_source(self, source: str) -> None:
         """Select an input source using the Z906 direct input IR commands."""
-        if source not in self._source_to_command:
-            raise HomeAssistantError(f"Unknown Logitech Z906 source: {source}")
+        if (command := self._source_to_command.get(source)) is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="invalid_source",
+                translation_placeholders={
+                    "invalid_source": source,
+                    "valid_sources": ", ".join(self._attr_source_list or []),
+                },
+            )
 
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            self._source_to_command[source],
-            context=self._context,
-        )
+        await self._send_command(build_z906_command(command))
         self._attr_source = source
         self.async_write_ha_state()
 
+    @override
     async def async_volume_up(self) -> None:
         """Send volume up command."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "volume_up",
-            context=self._context,
-        )
+        await self._send_command(build_z906_command("volume_up"))
 
+    @override
     async def async_volume_down(self) -> None:
         """Send volume down command."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "volume_down",
-            context=self._context,
-        )
+        await self._send_command(build_z906_command("volume_down"))
 
+    @override
     async def async_media_next_track(self) -> None:
         """Send the cyclic next effect command."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "effect",
-            context=self._context,
-        )
+        await self._send_command(build_z906_command("effect"))
 
 
 def _state_from_config(value: str) -> MediaPlayerState:

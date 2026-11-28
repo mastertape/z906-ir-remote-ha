@@ -9,7 +9,6 @@ from .const import (
     CONF_INITIAL_MUTE_STATE,
     CONF_INITIAL_POWER_STATE,
     CONF_SOURCES,
-    DEFAULT_EMITTER,
     DEFAULT_INITIAL_MUTE_STATE,
     DEFAULT_INITIAL_POWER_STATE,
     DEFAULT_NAME,
@@ -19,7 +18,7 @@ from .const import (
 def build_config(data: dict) -> dict:
     """Build a complete Z906 runtime config from partial user data."""
     return {
-        CONF_EMITTER_ENTITY_ID: data.get(CONF_EMITTER_ENTITY_ID, DEFAULT_EMITTER),
+        CONF_EMITTER_ENTITY_ID: data.get(CONF_EMITTER_ENTITY_ID, ""),
         CONF_INITIAL_MUTE_STATE: data.get(
             CONF_INITIAL_MUTE_STATE, DEFAULT_INITIAL_MUTE_STATE
         ),

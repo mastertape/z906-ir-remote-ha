@@ -2,66 +2,84 @@
 
 from __future__ import annotations
 
-from homeassistant.components.button import ButtonEntity
+from dataclasses import dataclass
+from typing import override
+
+from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
+from homeassistant.components.infrared import InfraredEmitterConsumerEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .config import build_config
-from .const import CONF_EMITTER_ENTITY_ID, DEFAULT_NAME
-from .ir import async_send_z906
+from .const import CONF_EMITTER_ENTITY_ID
+from .entity import Z906IrEntity
+from .ir import build_z906_command
 
 PARALLEL_UPDATES = 1
 
 
-async def async_setup_platform(
-    hass: HomeAssistant,
-    config: ConfigType,
-    async_add_entities: AddEntitiesCallback,
-    discovery_info: DiscoveryInfoType | None = None,
-) -> None:
-    """Set up Logitech Z906 stateless command buttons from YAML."""
-    if discovery_info is None:
-        return
+@dataclass(frozen=True, kw_only=True)
+class Z906ButtonEntityDescription(ButtonEntityDescription):
+    """Describes a Logitech Z906 IR button entity."""
 
-    async_add_entities([Z906LevelButton(discovery_info)])
+    command_name: str
+
+
+BUTTON_DESCRIPTIONS: tuple[Z906ButtonEntityDescription, ...] = (
+    Z906ButtonEntityDescription(
+        key="level", translation_key="level", command_name="level"
+    ),
+    Z906ButtonEntityDescription(
+        key="effect", translation_key="effect", command_name="effect"
+    ),
+    Z906ButtonEntityDescription(
+        key="input_next", translation_key="input_next", command_name="input_next"
+    ),
+    Z906ButtonEntityDescription(
+        key="test", translation_key="test", command_name="test"
+    ),
+    Z906ButtonEntityDescription(
+        key="power_toggle",
+        translation_key="power_toggle",
+        command_name="power_toggle",
+    ),
+    Z906ButtonEntityDescription(
+        key="mute", translation_key="mute", command_name="mute"
+    ),
+)
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
-    async_add_entities: AddEntitiesCallback,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up Logitech Z906 stateless command buttons from a config entry."""
-    async_add_entities([Z906LevelButton(build_config(entry.data))])
+    async_add_entities(
+        [Z906Button(entry, description) for description in BUTTON_DESCRIPTIONS]
+    )
 
 
-class Z906LevelButton(ButtonEntity):
-    """Stateless button for the Logitech Z906 level command."""
+class Z906Button(Z906IrEntity, InfraredEmitterConsumerEntity, ButtonEntity):
+    """Stateless button for a Logitech Z906 IR command."""
 
-    _attr_should_poll = False
-    _attr_unique_id = "logitech_z906_level"
+    entity_description: Z906ButtonEntityDescription
 
-    def __init__(self, config: DiscoveryInfoType) -> None:
-        """Initialize the Logitech Z906 level button."""
-        receiver_name = config.get(CONF_NAME, DEFAULT_NAME)
-        self._attr_name = f"{receiver_name} Level"
-        self._attr_device_info = DeviceInfo(
-            identifiers={("z906_ir_remote_ha", "logitech_z906")},
-            manufacturer="Logitech",
-            model="Z906",
-            name="Logitech Z906",
-        )
-        self._emitter_entity_id: str = config[CONF_EMITTER_ENTITY_ID]
+    def __init__(
+        self,
+        entry: ConfigEntry,
+        description: Z906ButtonEntityDescription,
+    ) -> None:
+        """Initialize the Logitech Z906 button."""
+        super().__init__(entry, unique_id_suffix=description.key)
+        config = build_config(entry.data)
+        self._infrared_emitter_entity_id = config[CONF_EMITTER_ENTITY_ID]
+        self.entity_description = description
 
+    @override
     async def async_press(self) -> None:
-        """Send the stateless level command."""
-        await async_send_z906(
-            self.hass,
-            self._emitter_entity_id,
-            "level",
-            context=self._context,
+        """Send the stateless IR command."""
+        await self._send_command(
+            build_z906_command(self.entity_description.command_name)
         )
