@@ -179,7 +179,18 @@ class Z906ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     ) -> config_entries.ConfigFlowResult:
         """Import YAML configuration."""
         user_input = {CONF_EMITTER_ENTITY_ID: LEGACY_DEFAULT_EMITTER, **user_input}
-        return await self._async_create_or_update_entry(_normalize_input(user_input))
+        data = _normalize_input(user_input)
+        # The YAML import runs during async_setup, before async_migrate_entry has
+        # given a pre-1.2 entry its new unique_id. Without this guard the import
+        # would not see that entry and create a duplicate with the same unique_id.
+        for entry in self._async_current_entries(include_ignore=False):
+            if (
+                entry.minor_version < 2
+                and entry.data.get(CONF_EMITTER_ENTITY_ID, LEGACY_DEFAULT_EMITTER)
+                == data[CONF_EMITTER_ENTITY_ID]
+            ):
+                return self.async_abort(reason="already_configured")
+        return await self._async_create_or_update_entry(data)
 
     async def _async_create_or_update_entry(
         self, data: dict[str, Any]
