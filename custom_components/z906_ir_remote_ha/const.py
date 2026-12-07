@@ -10,6 +10,10 @@ CONF_INITIAL_POWER_STATE = "initial_power_state"
 CONF_SOURCES = "sources"
 
 DEFAULT_NAME = "Logitech Z906"
+# Only used when importing legacy YAML that omits ``emitter_entity_id``. Releases
+# before 1.2.0 defaulted to this entity, so existing YAML keeps working.
+LEGACY_DEFAULT_EMITTER = "infrared.xiao_smart_ir_mate_ir_proxy_transmitter"
+UNIQUE_ID_PREFIX = "logitech_z906"
 DEFAULT_INITIAL_MUTE_STATE = "off"
 DEFAULT_INITIAL_POWER_STATE = "on"
 

@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 This project follows a simple Keep a Changelog-style format.
 
+## [1.2.0] - 2026-12-07
+
+### Fixed
+
+- Fixed the UI setup form failing to load in current Home Assistant versions.
+  The config flow used a custom validator that Home Assistant cannot serialize;
+  it now uses selectors (thanks to @bkbilly, #4).
+
+### Added
+
+- Emitter availability tracking through Home Assistant's
+  `InfraredEmitterConsumerEntity`; entities become unavailable with the emitter.
+- Reconfigure flow, support for several receivers (one per emitter), and
+  additional buttons: effect, next input, test, power toggle and mute toggle.
+- English translations and a test suite run against current Home Assistant.
+
+### Changed
+
+- `infrared` is now a hard dependency in the manifest.
+- Entity and device identifiers are based on the config entry. Existing
+  installations are migrated automatically, keeping entity IDs and history.
+- The `entity_id` of the `send_z906` and `send_nec` actions is optional when
+  exactly one receiver is configured.
+- YAML without `emitter_entity_id` still imports using the former default
+  emitter, so existing YAML keeps working.
+
 ## [1.1.1] - 2026-06-24
 
 ### Changed

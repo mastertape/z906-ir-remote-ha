@@ -9,8 +9,11 @@ import voluptuous as vol
 from homeassistant.components.infrared import DOMAIN as INFRARED_DOMAIN
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_ENTITY_ID, CONF_NAME, Platform
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
@@ -19,6 +22,7 @@ from .const import (
     CONF_INITIAL_POWER_STATE,
     CONF_SOURCES,
     DOMAIN,
+    UNIQUE_ID_PREFIX,
     Z906_COMMANDS,
     Z906_SOURCE_COMMANDS,
 )
@@ -41,7 +45,7 @@ def _infrared_entity_id(value: str) -> str:
 
 SEND_NEC_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_ENTITY_ID): _infrared_entity_id,
+        vol.Optional(CONF_ENTITY_ID): _infrared_entity_id,
         vol.Required("address"): vol.All(parse_int, vol.Range(min=0, max=0xFFFF)),
         vol.Required("command"): vol.All(parse_int, vol.Range(min=0, max=0xFF)),
         vol.Optional("modulation", default=38000): vol.All(
@@ -55,7 +59,7 @@ SEND_NEC_SCHEMA = vol.Schema(
 
 SEND_Z906_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_ENTITY_ID): _infrared_entity_id,
+        vol.Optional(CONF_ENTITY_ID): _infrared_entity_id,
         vol.Required("command"): vol.In(list(Z906_COMMANDS)),
         vol.Optional("repeat_count", default=0): vol.All(
             vol.Coerce(int), vol.Range(min=0, max=5)
@@ -65,7 +69,7 @@ SEND_Z906_SCHEMA = vol.Schema(
 
 DOMAIN_CONFIG_SCHEMA = vol.Schema(
     {
-        vol.Required(CONF_EMITTER_ENTITY_ID): _infrared_entity_id,
+        vol.Optional(CONF_EMITTER_ENTITY_ID): _infrared_entity_id,
         vol.Optional(CONF_INITIAL_MUTE_STATE): vol.In(("on", "off")),
         vol.Optional(CONF_INITIAL_POWER_STATE): vol.In(("on", "off")),
         vol.Optional(CONF_NAME): cv.string,
@@ -83,6 +87,25 @@ CONFIG_SCHEMA = vol.Schema(
 )
 
 
+def _resolve_emitter(hass: HomeAssistant, call: ServiceCall) -> str:
+    """Return the emitter to use: the explicit one, or the only configured one."""
+    if (entity_id := call.data.get(CONF_ENTITY_ID)) is not None:
+        return entity_id
+
+    emitters = {
+        entry.data[CONF_EMITTER_ENTITY_ID]
+        for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.data.get(CONF_EMITTER_ENTITY_ID)
+    }
+    if len(emitters) == 1:
+        return next(iter(emitters))
+
+    raise ServiceValidationError(
+        translation_domain=DOMAIN,
+        translation_key="emitter_required",
+    )
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up Z906 IR services and import YAML configuration."""
     _LOGGER.info("Setting up %s", DOMAIN)
@@ -92,7 +115,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         """Send a generic NEC / extended NEC command."""
         await async_send_nec_command(
             hass,
-            call.data[CONF_ENTITY_ID],
+            _resolve_emitter(hass, call),
             call.data["address"],
             call.data["command"],
             call.data["modulation"],
@@ -104,7 +127,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         """Send a Logitech Z906 command."""
         await async_send_z906_command(
             hass,
-            call.data[CONF_ENTITY_ID],
+            _resolve_emitter(hass, call),
             call.data["command"],
             repeat_count=call.data["repeat_count"],
             context=call.context,
@@ -157,3 +180,43 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a Logitech Z906 config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate entries created before 1.2.0 to the entry-id based identifiers."""
+    if entry.version > 1:
+        return False
+
+    if entry.minor_version < 2:
+        _LOGGER.info("Migrating %s config entry %s to 1.2", DOMAIN, entry.entry_id)
+        old_to_new = {
+            "logitech_z906_receiver": f"{entry.entry_id}_media_player",
+            "logitech_z906_level": f"{entry.entry_id}_level",
+        }
+
+        @callback
+        def _migrate_unique_id(
+            registry_entry: er.RegistryEntry,
+        ) -> dict[str, str] | None:
+            if (new_unique_id := old_to_new.get(registry_entry.unique_id)) is None:
+                return None
+            return {"new_unique_id": new_unique_id}
+
+        await er.async_migrate_entries(hass, entry.entry_id, _migrate_unique_id)
+
+        dev_reg = dr.async_get(hass)
+        if device := dev_reg.async_get_device(
+            identifiers={(DOMAIN, "logitech_z906")}
+        ):
+            dev_reg.async_update_device(
+                device.id, new_identifiers={(DOMAIN, entry.entry_id)}
+            )
+
+        emitter = entry.data.get(CONF_EMITTER_ENTITY_ID)
+        hass.config_entries.async_update_entry(
+            entry,
+            unique_id=f"{UNIQUE_ID_PREFIX}_{emitter}" if emitter else entry.unique_id,
+            minor_version=2,
+        )
+
+    return True

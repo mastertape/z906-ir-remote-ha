@@ -71,6 +71,9 @@
   "exceptions": {
     "invalid_source": {
       "message": "Cannot select input source {invalid_source} for media player. Valid sources: {valid_sources}."
+    },
+    "emitter_required": {
+      "message": "No infrared transmitter specified and more than one (or none) is configured. Set the infrared transmitter in the action data."
     }
   }
 }

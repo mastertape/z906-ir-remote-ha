@@ -4,7 +4,8 @@ send_nec:
   fields:
     entity_id:
       name: Infrared transmitter
-      required: true
+      description: Infrared transmitter to use. Optional when only one Logitech Z906 is configured.
+      required: false
       selector:
         entity:
           domain: infrared
@@ -47,7 +48,8 @@ send_z906:
   fields:
     entity_id:
       name: Infrared transmitter
-      required: true
+      description: Infrared transmitter to use. Optional when only one Logitech Z906 is configured.
+      required: false
       selector:
         entity:
           domain: infrared
