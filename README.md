@@ -180,15 +180,21 @@ z906_ir_remote_ha:
   emitter_entity_id: infrared.xiao_smart_ir_mate_ir_proxy_transmitter
 ```
 
-This creates a media player entity and a stateless level button:
+This creates a media player entity and stateless buttons for level, effect,
+next input, test, power toggle and mute toggle:
 
 ```text
 media_player.logitech_z906
 button.logitech_z906_level
 ```
 
-The default `emitter_entity_id` is already
-`infrared.xiao_smart_ir_mate_ir_proxy_transmitter`, so this is also valid:
+You can set up more than one receiver, each with its own infrared emitter. When
+only one receiver is configured, the `entity_id` of the `send_z906` and
+`send_nec` actions is optional; with several, it must be given.
+
+For backwards compatibility, YAML without `emitter_entity_id` still imports with
+the former default `infrared.xiao_smart_ir_mate_ir_proxy_transmitter`. New
+setups should select the emitter in the UI. This is therefore also valid:
 
 ```yaml
 z906_ir_remote_ha:

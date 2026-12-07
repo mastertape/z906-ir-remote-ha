@@ -30,12 +30,13 @@ from .const import (
     DEFAULT_INITIAL_MUTE_STATE,
     DEFAULT_INITIAL_POWER_STATE,
     DEFAULT_NAME,
+    LEGACY_DEFAULT_EMITTER,
+    UNIQUE_ID_PREFIX,
     DOMAIN,
     Z906_SOURCE_COMMANDS,
 )
 
 SOURCE_FIELD_PREFIX = "source_"
-UNIQUE_ID_PREFIX = "logitech_z906"
 
 
 def _source_field(command: str) -> str:
@@ -121,6 +122,7 @@ class Z906ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a Logitech Z906 IR Remote config flow."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     def _build_title(self, data: dict[str, Any]) -> str:
         """Build a descriptive config entry title."""
@@ -176,6 +178,7 @@ class Z906ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any]
     ) -> config_entries.ConfigFlowResult:
         """Import YAML configuration."""
+        user_input = {CONF_EMITTER_ENTITY_ID: LEGACY_DEFAULT_EMITTER, **user_input}
         return await self._async_create_or_update_entry(_normalize_input(user_input))
 
     async def _async_create_or_update_entry(
