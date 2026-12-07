@@ -4,8 +4,7 @@ send_nec:
   fields:
     entity_id:
       name: Infrared transmitter
-      required: false
-      default: infrared.xiao_smart_ir_mate_ir_proxy_transmitter
+      required: true
       selector:
         entity:
           domain: infrared
@@ -48,8 +47,7 @@ send_z906:
   fields:
     entity_id:
       name: Infrared transmitter
-      required: false
-      default: infrared.xiao_smart_ir_mate_ir_proxy_transmitter
+      required: true
       selector:
         entity:
           domain: infrared
