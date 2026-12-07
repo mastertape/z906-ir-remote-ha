@@ -356,6 +356,27 @@ is the closest standard media-player action for a stateless next-in-cycle IR
 command. The rarely used contextual Level button is exposed as a separate
 stateless button because it does not have a good media-player equivalent.
 
+## Correcting the Assumed State
+
+The Z906 has no feedback channel, so the stored state can drift when something
+outside this integration changes the receiver, for example when its mains power
+is switched by a smart plug. The `z906_ir_remote_ha.assume_state` action sets
+the stored state **without sending any infrared command**:
+
+```yaml
+action: z906_ir_remote_ha.assume_state
+target:
+  entity_id: media_player.logitech_z906
+data:
+  power: false        # true / false (also accepts "on" / "off")
+  muted: false        # optional
+  source: OPTICAL 1   # optional, must be a known source name
+```
+
+All of `power`, `muted` and `source` are optional. An unknown source is
+rejected and nothing is changed. Use `media_player.turn_on` / `turn_off` when
+the receiver should actually be switched.
+
 ## Media Player Actions
 
 Turn on:

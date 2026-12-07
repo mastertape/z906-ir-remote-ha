@@ -82,3 +82,30 @@ send_z906:
           min: 0
           max: 5
           mode: box
+
+assume_state:
+  name: Assume Logitech Z906 state
+  description: Set the assumed power, mute or source state of the Logitech Z906 media player without sending an infrared command.
+  target:
+    entity:
+      integration: z906_ir_remote_ha
+      domain: media_player
+  fields:
+    power:
+      name: Assumed power state
+      description: Assume the receiver is on or off.
+      required: false
+      selector:
+        boolean:
+    muted:
+      name: Assumed mute state
+      description: Assume the receiver is muted or not.
+      required: false
+      selector:
+        boolean:
+    source:
+      name: Assumed source
+      description: Assume this input source is active (a source name such as OPTICAL 1).
+      required: false
+      selector:
+        text:

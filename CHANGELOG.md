@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 This project follows a simple Keep a Changelog-style format.
 
+## [1.3.0] - 2026-12-07
+
+### Added
+
+- `z906_ir_remote_ha.assume_state` action: sets the assumed power, mute and
+  source of the media player without sending an infrared command, for cases
+  where the receiver changed outside the integration (e.g. its mains power was
+  switched). Works with `target` or `entity_id` data.
+
 ## [1.2.1] - 2026-12-07
 
 ### Fixed

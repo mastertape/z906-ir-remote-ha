@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import override
 
+import voluptuous as vol
 from homeassistant.components.infrared import InfraredEmitterConsumerEntity
 from homeassistant.components.media_player import (
     ATTR_INPUT_SOURCE,
@@ -16,6 +17,8 @@ from homeassistant.components.media_player import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
@@ -35,6 +38,13 @@ from .ir import build_z906_command
 
 PARALLEL_UPDATES = 1
 
+SERVICE_ASSUME_STATE = "assume_state"
+ASSUME_STATE_SCHEMA = {
+    vol.Optional("power"): cv.boolean,
+    vol.Optional("muted"): cv.boolean,
+    vol.Optional(ATTR_INPUT_SOURCE): cv.string,
+}
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -43,6 +53,9 @@ async def async_setup_entry(
 ) -> None:
     """Set up the Logitech Z906 media player from a config entry."""
     async_add_entities([Z906MediaPlayer(entry)])
+    entity_platform.async_get_current_platform().async_register_entity_service(
+        SERVICE_ASSUME_STATE, ASSUME_STATE_SCHEMA, "async_assume_state"
+    )
 
 
 class Z906MediaPlayer(
@@ -123,9 +136,8 @@ class Z906MediaPlayer(
         self._attr_is_volume_muted = mute
         self.async_write_ha_state()
 
-    @override
-    async def async_select_source(self, source: str) -> None:
-        """Select an input source using the Z906 direct input IR commands."""
+    def _command_for_source(self, source: str) -> str:
+        """Return the IR command name for a source label or reject it."""
         if (command := self._source_to_command.get(source)) is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -135,7 +147,34 @@ class Z906MediaPlayer(
                     "valid_sources": ", ".join(self._attr_source_list or []),
                 },
             )
+        return command
 
+    async def async_assume_state(
+        self,
+        power: bool | None = None,
+        muted: bool | None = None,
+        source: str | None = None,
+    ) -> None:
+        """Set the assumed state without sending an infrared command.
+
+        The Z906 has no feedback channel, so the stored state is the only state
+        there is. This lets automations correct it when something outside this
+        integration changed the receiver, e.g. its mains power was switched.
+        """
+        if source is not None:
+            self._command_for_source(source)
+        if power is not None:
+            self._attr_state = MediaPlayerState.ON if power else MediaPlayerState.OFF
+        if muted is not None:
+            self._attr_is_volume_muted = muted
+        if source is not None:
+            self._attr_source = source
+        self.async_write_ha_state()
+
+    @override
+    async def async_select_source(self, source: str) -> None:
+        """Select an input source using the Z906 direct input IR commands."""
+        command = self._command_for_source(source)
         await self._send_command(build_z906_command(command))
         self._attr_source = source
         self.async_write_ha_state()

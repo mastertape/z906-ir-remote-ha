@@ -192,3 +192,60 @@ async def test_yaml_import_does_not_duplicate_unmigrated_entry(
     entries = hass.config_entries.async_entries(DOMAIN)
     assert [e.entry_id for e in entries] == [entry.entry_id]
     assert entry.unique_id == f"logitech_z906_{emitter.entity_id}"
+
+
+async def _setup_player(hass, emitter: FakeEmitter) -> str:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"name": "Logitech Z906", "emitter_entity_id": emitter.entity_id},
+        unique_id=f"logitech_z906_{emitter.entity_id}",
+        version=1,
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return hass.states.async_all("media_player")[0].entity_id
+
+
+async def test_assume_state_sets_state_without_sending(
+    hass, emitter: FakeEmitter
+) -> None:
+    """assume_state updates power, mute and source but sends no IR command."""
+    player = await _setup_player(hass, emitter)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "assume_state",
+        {"entity_id": player, "power": "on", "muted": True, "source": "OPTICAL 1"},
+        blocking=True,
+    )
+
+    state = hass.states.get(player)
+    assert state.state == "on"
+    assert state.attributes["is_volume_muted"] is True
+    assert state.attributes["source"] == "OPTICAL 1"
+    assert emitter.sent == []
+
+    await hass.services.async_call(
+        DOMAIN, "assume_state", {"entity_id": player, "power": False}, blocking=True
+    )
+    assert hass.states.get(player).state == "off"
+    assert emitter.sent == []
+
+
+async def test_assume_state_rejects_unknown_source(
+    hass, emitter: FakeEmitter
+) -> None:
+    """An unknown source is refused and leaves the state untouched."""
+    player = await _setup_player(hass, emitter)
+    before = hass.states.get(player)
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "assume_state",
+            {"entity_id": player, "power": "on", "source": "NOPE"},
+            blocking=True,
+        )
+    assert hass.states.get(player).state == before.state
