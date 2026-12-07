@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 This project follows a simple Keep a Changelog-style format.
 
+## [1.2.1] - 2026-12-07
+
+### Fixed
+
+- Fixed a duplicate config entry after updating from 1.1.x with YAML
+  configuration. The YAML import ran before the migration had updated the
+  existing entry, so a second entry with the same unique ID was created and
+  Home Assistant raised a repair about duplicate unique IDs. Existing
+  duplicates must be removed once by hand: delete the newer entry (the one
+  titled "Logitech Z906 via IR Proxy Transmitter") and keep the older one.
+
 ## [1.2.0] - 2026-12-07
 
 ### Fixed

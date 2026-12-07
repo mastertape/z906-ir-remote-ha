@@ -10,6 +10,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.z906_ir_remote_ha.const import (
@@ -168,3 +169,26 @@ async def test_migration_keeps_entities_and_device(hass, emitter: FakeEmitter) -
     assert len(hass.states.async_all("media_player")) == 1
     assert hass.states.get(player.entity_id) is not None
     assert len(hass.states.async_all("button")) == 6
+
+
+async def test_yaml_import_does_not_duplicate_unmigrated_entry(
+    hass, emitter: FakeEmitter
+) -> None:
+    """YAML import during startup must not duplicate a pre-1.2 entry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={"name": "Logitech Z906", "emitter_entity_id": emitter.entity_id},
+        unique_id="logitech_z906",
+        version=1,
+        minor_version=1,
+    )
+    entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass, DOMAIN, {DOMAIN: {"emitter_entity_id": emitter.entity_id}}
+    )
+    await hass.async_block_till_done()
+
+    entries = hass.config_entries.async_entries(DOMAIN)
+    assert [e.entry_id for e in entries] == [entry.entry_id]
+    assert entry.unique_id == f"logitech_z906_{emitter.entity_id}"
